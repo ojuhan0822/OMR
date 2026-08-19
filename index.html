@@ -3,15 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>모바일 채점 시스템</title>
+    <title>6주 완료 모바일 OMR 채점 시스템</title>
     <style>
         :root {
             --primary-color: #4F46E5;
-            --bg-color: #F3F4F6;
+            --primary-light: #EEF2FF;
+            --success-color: #10B981;
+            --danger-color: #EF4444;
+            --bg-color: #F8FAFC;
             --card-bg: #FFFFFF;
-            --text-main: #1F2937;
-            --text-sub: #6B7280;
-            --border-color: #E5E7EB;
+            --text-main: #0F172A;
+            --text-sub: #64748B;
+            --border-color: #E2E8F0;
         }
 
         * {
@@ -19,6 +22,7 @@
             margin: 0;
             padding: 0;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
         }
 
         body {
@@ -36,100 +40,273 @@
             display: flex;
             flex-direction: column;
             min-height: 100vh;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+            position: relative;
         }
 
         header {
-            padding: 20px 24px;
+            padding: 16px 20px;
             border-bottom: 1px solid var(--border-color);
             position: sticky;
             top: 0;
-            background: rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.95);
             backdrop-filter: blur(8px);
-            z-index: 10;
+            z-index: 100;
         }
 
         header h1 {
-            font-size: 20px;
+            font-size: 18px;
+            font-weight: 700;
+            text-align: center;
+            color: var(--text-main);
+        }
+
+        /* 주차 & 일차 선택 영역 */
+        .selector-section {
+            padding: 16px 20px 8px;
+            background-color: #FAFAFA;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .selector-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-sub);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .scroll-tabs {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 8px;
+            scrollbar-width: none; /* Firefox */
+        }
+
+        .scroll-tabs::-webkit-scrollbar {
+            display: none; /* Chrome, Safari, Opera */
+        }
+
+        .tab-btn {
+            flex: 0 0 auto;
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            background-color: var(--card-bg);
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-sub);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background-color: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+            box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+        }
+
+        .info-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 20px;
+            background-color: var(--primary-light);
+            color: var(--primary-color);
+            font-size: 14px;
             font-weight: 700;
         }
 
         .content {
-            padding: 20px 24px;
+            padding: 20px;
             flex-grow: 1;
+            padding-bottom: 100px;
         }
 
+        /* 문제 카드리스트 */
         .question-card {
-            margin-bottom: 24px;
-            padding-bottom: 16px;
-            border-bottom: 1px solid var(--border-color);
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 16px;
+            transition: border-color 0.2s;
+        }
+
+        .question-card.correct {
+            border-color: var(--success-color);
+            background-color: #F0FDF4;
+        }
+
+        .question-card.incorrect {
+            border-color: var(--danger-color);
+            background-color: #FEF2F2;
+        }
+
+        .question-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
         }
 
         .question-title {
             font-size: 16px;
-            font-weight: 600;
-            margin-bottom: 12px;
+            font-weight: 700;
+        }
+
+        .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 12px;
+        }
+
+        .badge.correct {
+            background-color: #DCFCE7;
+            color: #15803D;
+        }
+
+        .badge.incorrect {
+            background-color: #FEE2E2;
+            color: #B91C1C;
         }
 
         .options-group {
             display: flex;
-            justify-content: space-between;
             gap: 8px;
         }
 
         .option-btn {
             flex: 1;
-            height: 48px;
+            height: 44px;
             border: 1px solid var(--border-color);
-            border-radius: 12px;
+            border-radius: 10px;
             background-color: var(--card-bg);
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 600;
             color: var(--text-sub);
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: all 0.15s ease;
         }
 
         .option-btn.selected {
             background-color: var(--primary-color);
             color: white;
             border-color: var(--primary-color);
-            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
         }
 
-        footer {
-            padding: 16px 24px 32px;
-            background-color: var(--card-bg);
-            border-top: 1px solid var(--border-color);
-        }
-
-        .submit-btn {
-            width: 100%;
-            height: 52px;
-            background-color: var(--primary-color);
+        .option-btn.user-wrong {
+            background-color: var(--danger-color);
             color: white;
+            border-color: var(--danger-color);
+        }
+
+        .option-btn.correct-answer {
+            background-color: var(--success-color);
+            color: white;
+            border-color: var(--success-color);
+        }
+
+        /* 하단 고정 버튼 영역 */
+        footer {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            max-width: 480px;
+            padding: 16px 20px;
+            background-color: rgba(255, 255, 255, 0.95);
+            border-top: 1px solid var(--border-color);
+            backdrop-filter: blur(8px);
+            box-sizing: border-box;
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            flex: 1;
+            height: 50px;
             border: none;
-            border-radius: 14px;
+            border-radius: 12px;
             font-size: 16px;
-            font-weight: 600;
+            font-weight: 700;
             cursor: pointer;
             transition: opacity 0.2s;
         }
 
-        .submit-btn:active {
-            opacity: 0.9;
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: white;
         }
 
-        /* 채점 결과 안내 바 */
-        .result-box {
+        .btn-secondary {
+            background-color: #F1F5F9;
+            color: var(--text-sub);
+        }
+
+        .btn:active {
+            opacity: 0.85;
+        }
+
+        /* 결과 요약 모달 */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.5);
             display: none;
-            margin-top: 16px;
-            padding: 16px;
-            background-color: #EEF2FF;
-            border-radius: 12px;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            padding: 20px;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 360px;
+            background-color: white;
+            border-radius: 20px;
+            padding: 24px;
             text-align: center;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        .score-circle {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background-color: var(--primary-light);
             color: var(--primary-color);
-            font-weight: 700;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin: 16px auto;
+        }
+
+        .score-num {
+            font-size: 32px;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .score-total {
+            font-size: 12px;
+            color: var(--text-sub);
+            margin-top: 4px;
+        }
+
+        .no-data-msg {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-sub);
+            font-size: 15px;
+            line-height: 1.6;
         }
     </style>
 </head>
@@ -137,69 +314,296 @@
 
 <div class="mobile-container">
     <header>
-        <h1>모바일 OMR 채점</h1>
+        <h1>6주 완성 OMR 채점기</h1>
     </header>
 
-    <div class="content" id="quiz-form">
-        <!-- 5개 예시 문항 생성 -->
-        <script>
-            for (let i = 1; i <= 5; i++) {
-                document.write(`
-                    <div class="question-card" data-question="${i}">
-                        <div class="question-title">${i}번 문제</div>
-                        <div class="options-group">
-                            <button class="option-btn" onclick="selectOption(${i}, 1)">1</button>
-                            <button class="option-btn" onclick="selectOption(${i}, 2)">2</button>
-                            <button class="option-btn" onclick="selectOption(${i}, 3)">3</button>
-                            <button class="option-btn" onclick="selectOption(${i}, 4)">4</button>
-                            <button class="option-btn" onclick="selectOption(${i}, 5)">5</button>
-                        </div>
-                    </div>
-                `);
-            }
-        </script>
-        <div id="result" class="result-box"></div>
+    <!-- 주차 선택 -->
+    <div class="selector-section">
+        <div class="selector-label">주차 선택 (Week)</div>
+        <div class="scroll-tabs" id="week-tabs">
+            <button class="tab-btn active" onclick="selectWeek(1)">1주차</button>
+            <button class="tab-btn" onclick="selectWeek(2)">2주차</button>
+            <button class="tab-btn" onclick="selectWeek(3)">3주차</button>
+            <button class="tab-btn" onclick="selectWeek(4)">4주차</button>
+            <button class="tab-btn" onclick="selectWeek(5)">5주차</button>
+            <button class="tab-btn" onclick="selectWeek(6)">6주차</button>
+        </div>
     </div>
 
+    <!-- 일차 선택 -->
+    <div class="selector-section">
+        <div class="selector-label">일차 선택 (Day)</div>
+        <div class="scroll-tabs" id="day-tabs">
+            <!-- JS로 동적 생성 -->
+        </div>
+    </div>
+
+    <!-- 정보 표시 바 -->
+    <div class="info-bar">
+        <span id="current-title">1주차 1일차</span>
+        <span id="current-range">1번 ~ 10번</span>
+    </div>
+
+    <!-- 문제 리스트 영역 -->
+    <div class="content" id="questions-container">
+        <!-- JS로 동적 생성 -->
+    </div>
+
+    <!-- 하단 버튼 -->
     <footer>
-        <button class="submit-btn" onclick="grade()">채점하기</button>
+        <button class="btn btn-secondary" onclick="resetAnswers()">초기화</button>
+        <button class="btn btn-primary" onclick="grade()">채점하기</button>
     </footer>
 </div>
 
+<!-- 결과 모달 -->
+<div class="modal-overlay" id="result-modal">
+    <div class="modal-card">
+        <h2>채점 결과</h2>
+        <div class="score-circle">
+            <div class="score-num" id="modal-score">80</div>
+            <div class="score-total" id="modal-detail">10개 중 8개 정답</div>
+        </div>
+        <p id="modal-message" style="color: var(--text-sub); font-size: 14px; margin-bottom: 20px;">
+            수고하셨습니다! 오답을 확인해보세요.
+        </p>
+        <button class="btn btn-primary" style="width: 100%;" onclick="closeModal()">확인 및 오답 보기</button>
+    </div>
+</div>
+
 <script>
-    // 사용자 선택 답안 저장 객체
-    const userAnswers = {};
+    // 전달받은 정답 데이터베이스
+    const answerKeys = {
+        1: {
+            4: [1,1,5,1,4,2,2,4,4,1], // 31~40번
+            5: [4,5,5,3,2,5,2,1,3,5]  // 41~50번
+        },
+        2: {
+            1: [5,2,1,2,2,3,4,1,2,3], // 1~10번
+            2: [3,4,2,4,2,2,2,4,4,4], // 11~20번
+            3: [2,2,2,5,5,4,2,5,1,4], // 21~30번
+            4: [1,3,2,3,5,5,5,3,5,5], // 31~40번
+            5: [3,4,2,2,1,1,2,4,3,1]  // 41~50번
+        },
+        3: {
+            1: [2,2,3,4,2,4,4,2,2,5],
+            2: [2,1,2,5,1,4,4,4,3,1],
+            3: [3,3,5,5,3,4,2,3,4,3],
+            4: [1,4,4,2,4,1,4,4,5,5],
+            5: [4,3,2,2,5,5,4,4,4,1]
+        },
+        4: {
+            1: [2,3,2,2,5,2,4,3,2,4],
+            2: [1,4,4,2,2,1,2,3,1,5],
+            3: [4,3,2,5,3,3,1,5,3,3],
+            4: [3,4,5,5,3,4,4,5,1,5],
+            5: [3,3,1,1,2,3,4,4,4,5]
+        },
+        5: {
+            1: [3,3,2,2,5,4,5,1,1,1],
+            2: [1,1,5,2,1,3,3,4,5,5],
+            3: [3,1,2,2,2,1,5,1,1,3],
+            4: [1,4,3,5,4,4,1,4,1,1],
+            5: [5,4,3,2,4,5,2,2,1,5]
+        },
+        6: {
+            1: [3,1,3,4,5,5,3,1,4,3],
+            2: [4,5,3,1,3,5,2,2,2,5],
+            3: [1,1,2,5,5,2,2,2,4,2],
+            4: [2,5,3,3,5,3,1,5,2,4],
+            5: [5,1,5,2,5,5,3,3,5,4],
+            6: [5,1,3,2,3,5,5,4,4,4]  // 6주차 특별 6일차 (51~60번)
+        }
+    };
 
-    function selectOption(questionNum, optionNum) {
-        userAnswers[questionNum] = optionNum;
+    let currentWeek = 1;
+    let currentDay = 4; // 1주차는 풀어두신 4일차(31번부터)로 기본 세팅
+    let userAnswers = {};
+    let isGraded = false;
 
-        const card = document.querySelector(`[data-question="${questionNum}"]`);
-        const buttons = card.querySelectorAll('.option-btn');
+    // 초기화 실행
+    window.onload = () => {
+        renderDayTabs();
+        renderQuestions();
+    };
+
+    function selectWeek(weekNum) {
+        currentWeek = weekNum;
+        isGraded = false;
         
-        buttons.forEach((btn, index) => {
-            if (index + 1 === optionNum) {
+        // 주차 버튼 UI 업데이트
+        document.querySelectorAll('#week-tabs .tab-btn').forEach((btn, idx) => {
+            btn.classList.toggle('active', idx + 1 === weekNum);
+        });
+
+        // 1주차일 경우 이미 푼 1~3일차를 고려해 기본값을 4일차로 지정
+        currentDay = (weekNum === 1) ? 4 : 1;
+        
+        renderDayTabs();
+        renderQuestions();
+    }
+
+    function renderDayTabs() {
+        const dayTabsContainer = document.getElementById('day-tabs');
+        dayTabsContainer.innerHTML = '';
+
+        // 6주차만 6일차까지, 나머지는 5일차까지
+        const totalDays = (currentWeek === 6) ? 6 : 5;
+
+        for (let day = 1; day <= totalDays; day++) {
+            const btn = document.createElement('button');
+            btn.className = `tab-btn ${day === currentDay ? 'active' : ''}`;
+            btn.innerText = `${day}일차`;
+            btn.onclick = () => selectDay(day);
+            dayTabsContainer.appendChild(btn);
+        }
+    }
+
+    function selectDay(dayNum) {
+        currentDay = dayNum;
+        isGraded = false;
+
+        document.querySelectorAll('#day-tabs .tab-btn').forEach((btn, idx) => {
+            btn.classList.toggle('active', idx + 1 === dayNum);
+        });
+
+        renderQuestions();
+    }
+
+    function renderQuestions() {
+        userAnswers = {};
+        isGraded = false;
+
+        const container = document.getElementById('questions-container');
+        container.innerHTML = '';
+
+        const startNum = (currentDay - 1) * 10 + 1;
+        const endNum = currentDay * 10;
+
+        document.getElementById('current-title').innerText = `${currentWeek}주차 ${currentDay}일차`;
+        document.getElementById('current-range').innerText = `${startNum}번 ~ ${endNum}번`;
+
+        // 정답 데이터가 있는지 확인
+        const currentAnswers = answerKeys[currentWeek] ? answerKeys[currentWeek][currentDay] : null;
+
+        if (!currentAnswers) {
+            container.innerHTML = `
+                <div class="no-data-msg">
+                    <strong>등록된 정답이 없습니다.</strong><br>
+                    (1주차 1~3일차는 풀어두신 구간이라 채점이 생략되었습니다)
+                </div>
+            `;
+            return;
+        }
+
+        for (let i = 0; i < 10; i++) {
+            const qNum = startNum + i;
+            const card = document.createElement('div');
+            card.className = 'question-card';
+            card.id = `q-card-${i}`;
+
+            card.innerHTML = `
+                <div class="question-header">
+                    <span class="question-title">${qNum}번 문제</span>
+                    <span class="badge" id="badge-${i}" style="display:none;"></span>
+                </div>
+                <div class="options-group">
+                    ${[1, 2, 3, 4, 5].map(opt => `
+                        <button class="option-btn" id="opt-${i}-${opt}" onclick="selectOption(${i}, ${opt})">${opt}</button>
+                    `).join('')}
+                </div>
+            `;
+            container.appendChild(card);
+        }
+    }
+
+    function selectOption(qIdx, optionNum) {
+        if (isGraded) return; // 채점 후에는 선택 변경 불가
+
+        userAnswers[qIdx] = optionNum;
+
+        // 버튼 선택 스타일 업데이트
+        for (let opt = 1; opt <= 5; opt++) {
+            const btn = document.getElementById(`opt-${qIdx}-${opt}`);
+            if (opt === optionNum) {
                 btn.classList.add('selected');
             } else {
                 btn.classList.remove('selected');
             }
-        });
+        }
+    }
+
+    function resetAnswers() {
+        renderQuestions();
     }
 
     function grade() {
-        const totalQuestions = 5;
-        const answeredCount = Object.keys(userAnswers).length;
+        const currentAnswers = answerKeys[currentWeek] ? answerKeys[currentWeek][currentDay] : null;
 
-        if (answeredCount < totalQuestions) {
-            alert(`모든 문항에 답을 선택해주세요. (${answeredCount}/${totalQuestions})`);
+        if (!currentAnswers) {
+            alert("해당 일차의 정답 데이터가 없습니다.");
             return;
         }
 
-        // 추후 정답 데이터를 전달받아 연동할 수 있는 부분입니다.
-        const resultBox = document.getElementById('result');
-        resultBox.style.display = 'block';
-        resultBox.innerText = "답안이 제출되었습니다! 정답 데이터 연동 시 채점 결과가 표시됩니다.";
+        const answeredCount = Object.keys(userAnswers).length;
+        if (answeredCount < 10) {
+            if (!confirm(`아직 답하지 않은 문제가 있습니다. (${answeredCount}/10개 완료)\n이대로 채점하시겠습니까?`)) {
+                return;
+            }
+        }
+
+        isGraded = true;
+        let correctCount = 0;
+
+        for (let i = 0; i < 10; i++) {
+            const userAns = userAnswers[i];
+            const correctAns = currentAnswers[i];
+
+            const card = document.getElementById(`q-card-${i}`);
+            const badge = document.getElementById(`badge-${i}`);
+            badge.style.display = 'inline-block';
+
+            if (userAns === correctAns) {
+                correctCount++;
+                card.classList.add('correct');
+                badge.classList.add('correct');
+                badge.innerText = '정답 O';
+
+                const btn = document.getElementById(`opt-${i}-${userAns}`);
+                if (btn) btn.classList.add('correct-answer');
+            } else {
+                card.classList.add('incorrect');
+                badge.classList.add('incorrect');
+                badge.innerText = `오답 X (정답: ${correctAns})`;
+
+                if (userAns) {
+                    const wrongBtn = document.getElementById(`opt-${i}-${userAns}`);
+                    if (wrongBtn) wrongBtn.classList.add('user-wrong');
+                }
+
+                const correctBtn = document.getElementById(`opt-${i}-${correctAns}`);
+                if (correctBtn) correctBtn.classList.add('correct-answer');
+            }
+        }
+
+        // 결과 모달 표시
+        const score = correctCount * 10;
+        document.getElementById('modal-score').innerText = `${score}점`;
+        document.getElementById('modal-detail').innerText = `10개 중 ${correctCount}개 정답`;
+        
+        const message = document.getElementById('modal-message');
+        if (score === 100) message.innerText = "만점입니다! 완벽해요 👏";
+        else if (score >= 80) message.innerText = "훌륭합니다! 틀린 문제를 확인해보세요 💪";
+        else message.innerText = "복습이 필요합니다. 오답을 확인해보세요 ✍️";
+
+        document.getElementById('result-modal').style.display = 'flex';
+    }
+
+    function closeModal() {
+        document.getElementById('result-modal').style.display = 'none';
     }
 </script>
 
 </body>
 </html>
+
