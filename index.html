@@ -1,136 +1,633 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>모바일 자동 채점 시스템</title>
-  <style>
-    body { font-family: sans-serif; padding: 20px; max-width: 500px; margin: 0 auto; background: #f8f9fa; }
-    .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
-    h2 { font-size: 1.2rem; margin-top: 0; color: #333; }
-    .btn { background: #007bff; color: white; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; }
-    .btn-success { background: #28a745; }
-    .omr-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
-    .omr-row input { width: 120px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; text-align: center; }
-    .badge { padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 0.9rem; }
-    .correct { background: #d4edda; color: #155724; }
-    .incorrect { background: #f8d7da; color: #721c24; }
-    .unanswered { background: #e2e3e5; color: #383d41; }
-  </style>
-</head>
-<body>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root{
+    --paper:#EBEFEC;
+    --card:#FBFCFB;
+    --ink:#141A18;
+    --rule:#C9D2CD;
+    --guide:#1F4E45;
+    --guide-soft:#E2EAE6;
+    --graphite:#2A2F33;
+    --red:#C8352B;
+    --green:#137A57;
+    --mute:#6B7873;
+    --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;
+    --myungjo:"AppleMyungjo","Nanum Myeongjo","Batang","Times New Roman",serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;
+       padding-bottom:96px}
+  .wrap{max-width:520px;margin:0 auto;padding:0 14px}
 
-  <!-- 1. 답지 촬영/업로드 영역 -->
-  <div class="card">
-    <h2>1. 교재 답지 촬영 (정답 등록)</h2>
-    <input type="file" id="answerSheetInput" accept="image/*" capture="environment" style="display:none;" onchange="processAnswerSheet()">
-    <button class="btn" onclick="document.getElementById('answerSheetInput').click()">📷 정답지 촬영/업로드</button>
-    <p id="uploadStatus" style="font-size:0.85rem; color:#666; margin-top:8px;">답지를 올려 정답을 자동 인식시키세요.</p>
+  /* ── 시트 머리 ── */
+  header{padding:22px 0 14px;border-bottom:2px solid var(--ink)}
+  .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--guide);text-transform:uppercase}
+  h1{font-family:var(--myungjo);font-size:23px;font-weight:400;margin:6px 0 2px;letter-spacing:-.01em}
+  .sub{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .sub .name{font-size:14px;color:var(--ink)}
+  .sub .count{font-family:var(--mono);font-size:11px;color:var(--mute)}
+  .teacher-link{position:absolute;right:14px;top:22px;font-family:var(--mono);font-size:11px;color:var(--mute);
+    background:none;border:1px solid var(--rule);border-radius:3px;padding:5px 9px;cursor:pointer}
+  .teacher-link:hover{border-color:var(--guide);color:var(--guide)}
+  .head-rel{position:relative;max-width:520px;margin:0 auto}
+
+  /* ── OMR 행 ── */
+  .sheet{background:var(--card);border:1px solid var(--rule);border-top:none;border-radius:0 0 4px 4px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:10px;padding:9px 12px 9px 0;border-bottom:1px dashed var(--rule);position:relative}
+  .row:last-child{border-bottom:none}
+  .tick{width:9px;align-self:stretch;flex:none;position:relative;background:var(--guide-soft)}
+  .tick::after{content:"";position:absolute;left:2px;right:2px;top:50%;transform:translateY(-50%);height:11px;
+    border:1px solid var(--graphite);border-radius:1px;background:transparent}
+  .row.marked .tick::after{background:var(--graphite)}
+  .no{font-family:var(--mono);font-size:13px;color:var(--guide);width:22px;flex:none;text-align:right;position:relative}
+  .bubbles{display:flex;gap:6px}
+  .bub{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--guide);background:transparent;
+    color:var(--guide);font-size:15px;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0;
+    transition:background .12s ease,color .12s ease,transform .1s ease}
+  .bub:active{transform:scale(.94)}
+  .bub[aria-pressed="true"]{background:var(--graphite);border-color:var(--graphite);color:#fff}
+  .bub:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+  .short{flex:1;min-width:0}
+  .short input{width:100%;font-family:var(--mono);font-size:15px;padding:9px 10px;border:1px solid var(--rule);
+    border-radius:3px;background:#fff;color:var(--ink)}
+  .short input:focus{outline:none;border-color:var(--guide);box-shadow:0 0 0 2px var(--guide-soft)}
+  .short .hint{font-size:10.5px;color:var(--mute);margin-top:3px;font-family:var(--mono)}
+  .blank{flex:1;border-bottom:1px dashed var(--rule);height:22px;display:flex;align-items:flex-end;
+    justify-content:flex-end}
+  .blank span{font-family:var(--mono);font-size:10.5px;color:var(--mute);padding-bottom:2px}
+
+  /* ── 빨간펜 채점 ── */
+  .pen{position:absolute;left:-7px;top:50%;transform:translateY(-50%);width:34px;height:34px;pointer-events:none}
+  .pen path,.pen ellipse{fill:none;stroke:var(--red);stroke-width:2.2;stroke-linecap:round;
+    stroke-dasharray:120;stroke-dashoffset:120;animation:draw .42s ease forwards}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  .bub.answer-mark{box-shadow:inset 0 0 0 2px var(--red);border-color:var(--red);color:var(--red)}
+  .bub.answer-mark[aria-pressed="true"]{color:#fff}
+  .correct-note{font-family:var(--mono);font-size:11.5px;color:var(--red);margin-top:4px}
+  .row.graded .bub{cursor:default}
+
+  /* ── 점수판 ── */
+  .score{background:var(--card);border:1px solid var(--rule);border-radius:4px;padding:18px 16px;margin:14px 0}
+  .score .big{font-family:var(--mono);font-size:46px;line-height:1;letter-spacing:-.03em}
+  .score .of{font-family:var(--mono);font-size:14px;color:var(--mute)}
+  .score .line{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-family:var(--mono);font-size:12px;color:var(--mute)}
+  .score .line b{font-weight:500;color:var(--ink)}
+  .score .line .g{color:var(--green)} .score .line .r{color:var(--red)}
+
+  /* ── 하단 바 ── */
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(235,239,236,.94);backdrop-filter:blur(8px);
+    border-top:1px solid var(--rule);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  .bar .inner{max-width:520px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  .progress{flex:1;font-family:var(--mono);font-size:11.5px;color:var(--mute)}
+  .progress .track{height:3px;background:var(--rule);border-radius:2px;margin-top:5px;overflow:hidden}
+  .progress .fill{height:100%;background:var(--guide);width:0;transition:width .2s ease}
+  button.primary{background:var(--graphite);color:#fff;border:none;border-radius:3px;padding:12px 20px;
+    font-size:15px;font-family:var(--sans);cursor:pointer}
+  button.primary:disabled{background:var(--rule);color:#fff;cursor:not-allowed}
+  button.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule);border-radius:3px;
+    padding:11px 16px;font-size:14px;cursor:pointer;font-family:var(--sans)}
+  button.ghost:hover{border-color:var(--guide)}
+
+  /* ── 빈 상태 ── */
+  .empty{background:var(--card);border:1px solid var(--rule);border-top:none;border-radius:0 0 4px 4px;
+    padding:44px 20px;text-align:center}
+  .empty h2{font-family:var(--myungjo);font-weight:400;font-size:18px;margin:0 0 6px}
+  .empty p{color:var(--mute);font-size:13.5px;margin:0 0 18px}
+
+  /* ── 선생님 모드 ── */
+  .panel{position:fixed;inset:0;background:var(--paper);overflow-y:auto;z-index:20;padding-bottom:40px}
+  .panel .wrap{padding-top:18px}
+  .panel h2{font-family:var(--myungjo);font-weight:400;font-size:20px;margin:0 0 4px}
+  .panel .note{font-size:12px;color:var(--mute);margin:0 0 18px;line-height:1.6}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--guide);
+    text-transform:uppercase;margin-bottom:5px}
+  .field input[type=text],.field input[type=password]{width:100%;padding:10px;border:1px solid var(--rule);
+    border-radius:3px;font-size:15px;background:#fff;font-family:var(--sans)}
+  .tabs{display:flex;gap:0;border:1px solid var(--rule);border-radius:3px;overflow:hidden;margin-bottom:10px}
+  .tabs button{flex:1;padding:9px 6px;background:var(--card);border:none;border-right:1px solid var(--rule);
+    font-family:var(--sans);font-size:13px;color:var(--mute);cursor:pointer}
+  .tabs button:last-child{border-right:none}
+  .tabs button[aria-selected="true"]{background:var(--guide);color:#fff}
+  .paste textarea{width:100%;min-height:150px;padding:10px;border:1px solid var(--rule);border-radius:3px;
+    font-family:var(--mono);font-size:14px;line-height:1.7;background:#fff;resize:vertical}
+  .paste textarea:focus{outline:none;border-color:var(--guide);box-shadow:0 0 0 2px var(--guide-soft)}
+  .paste .ex{font-family:var(--mono);font-size:11px;color:var(--mute);margin:8px 0 0;line-height:1.7;
+    background:var(--guide-soft);padding:9px 11px;border-radius:3px}
+  .drop{border:1.5px dashed var(--rule);border-radius:4px;padding:24px 16px;text-align:center;background:var(--card);
+    cursor:pointer}
+  .drop:hover{border-color:var(--guide)}
+  .drop b{display:block;font-size:14px;font-weight:500}
+  .drop small{color:var(--mute);font-size:12px}
+  .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .thumbs img{width:56px;height:56px;object-fit:cover;border:1px solid var(--rule);border-radius:3px}
+  .krow{display:grid;grid-template-columns:38px 92px 1fr 30px;gap:6px;align-items:center;margin-bottom:6px}
+  .krow input,.krow select{padding:8px 6px;border:1px solid var(--rule);border-radius:3px;font-size:14px;
+    font-family:var(--mono);background:#fff;width:100%}
+  .krow .del{border:none;background:none;color:var(--mute);font-size:17px;cursor:pointer}
+  .status{font-family:var(--mono);font-size:12px;padding:9px 11px;border-radius:3px;margin:12px 0}
+  .status.err{background:#FBE9E7;color:var(--red)}
+  .status.ok{background:#E4F1EB;color:var(--green)}
+  .status.work{background:var(--guide-soft);color:var(--guide)}
+  .sticky-save{position:sticky;bottom:0;background:var(--paper);padding:12px 0;border-top:1px solid var(--rule);
+    display:flex;gap:10px;margin-top:18px}
+  .sticky-save button{flex:1}
+  .divider{height:1px;background:var(--rule);margin:22px 0}
+  @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="head-rel">
+  <div class="wrap">
+    <header>
+      <div class="eyebrow">Answer sheet</div>
+      <h1 id="bookName">수학의 정석 확통</h1>
+      <div class="sub">
+        <span class="name" id="sectionName">1단원 연습문제</span>
+        <span class="count" id="countLabel"></span>
+      </div>
+    </header>
   </div>
+  <button class="teacher-link" id="teacherBtn">선생님</button>
+</div>
 
-  <!-- 2. OMR 답안 입력 영역 -->
-  <div class="card" id="omrSection" style="display:none;">
-    <h2>2. 학생 답안 입력 (OMR)</h2>
-    <p style="font-size:0.8rem; color:#888;">* 풀지 않은 문제는 비워두어도 채점이 가능합니다.</p>
-    
-    <div id="omrContainer"></div>
-    <button class="btn btn-success" style="margin-top:15px;" onclick="gradeAnswers()">채점하기</button>
+<div class="wrap">
+  <div id="main"></div>
+</div>
+
+<div class="bar" id="bottomBar" hidden>
+  <div class="inner">
+    <div class="progress">
+      <span id="progText">0 / 0 표기함</span>
+      <div class="track"><div class="fill" id="progFill"></div></div>
+    </div>
+    <button class="primary" id="gradeBtn">채점하기</button>
   </div>
+</div>
 
-  <!-- 3. 채점 결과 영역 -->
-  <div class="card" id="resultSection" style="display:none;">
-    <h2>3. 채점 결과</h2>
-    <div id="resultContainer"></div>
-  </div>
+<script>
+/* ─────────────────────────────────────────────
+   정답 데이터
+   선생님 모드에서 사진을 올리면 이 값이 덮어써집니다.
+   ───────────────────────────────────────────── */
+const EMBEDDED_KEY = {
+  book: "수학의 정석 확통",
+  section: "1단원 연습문제",
+  updatedAt: null,
+  problems: []   // 예: {no:1,type:"choice",answer:3} / {no:2,type:"short",answer:["19","-183"]} / {no:3,type:"skip",answer:[]}
+};
 
-  <script>
-    let extractedAnswers = {};
+const K_KEY = "answerkey:v1", K_CFG = "cfg:v1";
+const CIRC = ["①","②","③","④","⑤"];
+let KEY = null, mine = {}, graded = null;
 
-    // 1. 답지 이미지 업로드 처리 함수
-    async function processAnswerSheet() {
-      const fileInput = document.getElementById('answerSheetInput');
-      const status = document.getElementById('uploadStatus');
+/* ── 저장소 ── */
+async function loadKey(){
+  try{
+    const r = await window.storage.get(K_KEY, true);
+    if(r && r.value) return JSON.parse(r.value);
+  }catch(e){}
+  return null;
+}
+async function saveKey(k){ await window.storage.set(K_KEY, JSON.stringify(k), true); }
+async function loadCfg(){
+  try{ const r = await window.storage.get(K_CFG, true); if(r&&r.value) return JSON.parse(r.value); }catch(e){}
+  return {pin:""};
+}
+async function saveCfg(c){ await window.storage.set(K_CFG, JSON.stringify(c), true); }
 
-      if (!fileInput.files || fileInput.files.length === 0) return;
+/* ── 정답 비교 ── */
+function norm(s){
+  return String(s).trim().replace(/\s+/g,"")
+    .replace(/[−–—―‐﹣－]/g,"-").replace(/[，]/g,",")
+    .replace(/[.。]+$/,"").toLowerCase();
+}
+function numEq(a,b){
+  const x=Number(a), y=Number(b);
+  return Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<1e-9;
+}
+function shortMatch(raw, answers){
+  const mineArr = String(raw||"").split(/[,\s]+/).map(norm).filter(Boolean);
+  const want = answers.map(norm);
+  if(mineArr.length !== want.length) return false;
+  const pool = mineArr.slice();
+  return want.every(a=>{
+    const i = pool.findIndex(x => x===a || numEq(x,a));
+    if(i<0) return false; pool.splice(i,1); return true;
+  });
+}
 
-      status.innerText = "AI가 답지 이미지를 분석하는 중입니다...";
+/* ── 화면 ── */
+function render(){
+  const main = document.getElementById("main");
+  document.getElementById("bookName").textContent = KEY.book || "";
+  document.getElementById("sectionName").textContent = KEY.section || "";
 
-      /* 
-        [실제 AI 백엔드 연동 구간]
-        현재는 백엔드 서버 없이 동작 테스트를 위해 
-        1번부터 15번까지 가상의 답안 데이터를 생성하는 로직으로 대체되어 있습니다.
-        실제 서비스 구축 시 fetch()를 이용해 서버로 이미지를 보낸 후 결과를 받아옵니다.
-      */
-      
-      setTimeout(() => {
-        // 테스트용: 15개 문항 자동 생성 예시 (객관식/주관식 혼용)
-        extractedAnswers = {};
-        const totalQuestions = 15; // 실제 백엔드 연동 시 인식된 문항 수가 자동으로 들어갑니다.
+  if(!KEY.problems.length){
+    document.getElementById("countLabel").textContent = "";
+    document.getElementById("bottomBar").hidden = true;
+    main.innerHTML = `<div class="empty">
+      <h2>아직 정답이 등록되지 않았어요</h2>
+      <p>선생님이 정답지 사진을 올리면<br>바로 채점할 수 있어요.</p>
+      <button class="ghost" onclick="openTeacher()">정답 등록하기</button>
+    </div>`;
+    return;
+  }
+  const gradable = KEY.problems.filter(p=>p.type!=="skip").length;
+  document.getElementById("countLabel").textContent = `${KEY.problems.length}문항 · 채점 ${gradable}`;
+  document.getElementById("bottomBar").hidden = false;
 
-        for (let i = 1; i <= totalQuestions; i++) {
-          const isMultiple = i % 3 !== 0; // 3의 배수 번호는 주관식으로 설정
-          extractedAnswers[i] = {
-            type: isMultiple ? "multiple" : "short",
-            answer: isMultiple ? String((i % 5) + 1) : `답${i}`
-          };
-        }
+  let html = graded ? scoreCard() : "";
+  html += `<div class="sheet">`;
+  KEY.problems.forEach(p=>{ html += rowHTML(p); });
+  html += `</div>`;
+  if(graded){
+    html += `<div style="display:flex;gap:10px;margin:14px 0 8px">
+      <button class="ghost" style="flex:1" onclick="retryWrong()">틀린 문항만 다시</button>
+      <button class="ghost" style="flex:1" onclick="resetAll()">처음부터 다시</button></div>`;
+  }
+  main.innerHTML = html;
+  bindRows();
+  updateProgress();
+}
 
-        status.innerText = `✅ 총 ${Object.keys(extractedAnswers).length}개 문항의 정답 인식이 완료되었습니다!`;
-        renderOMR();
-      }, 1200);
+function scoreCard(){
+  const g = graded;
+  return `<div class="score">
+    <div><span class="big">${g.score}</span><span class="of"> / 100점</span></div>
+    <div class="line">
+      <span class="g">맞음 <b>${g.correct}</b></span>
+      <span class="r">틀림 <b>${g.wrong}</b></span>
+      ${g.blank?`<span>안 씀 <b>${g.blank}</b></span>`:""}
+      ${g.skipped?`<span>직접 확인 <b>${g.skipped}</b></span>`:""}
+    </div></div>`;
+}
+
+function penSVG(오케이){
+  return ok
+    ? `<svg class="pen" viewBox="0 0 34 34"><ellipse cx="17" cy="17" rx="12" ry="13" transform="rotate(-8 17 17)"/></svg>`
+    : `<svg class="pen" viewBox="0 0 34 34"><path d="M8 26 L26 7"/></svg>`;
+}
+
+function rowHTML(p){
+  const res = graded ? graded.byNo[p.no] : null;
+  const marked = p.type==="choice" ? mine[p.no]!=null : (mine[p.no]||"").trim()!=="";
+  let body = "";
+
+  if(p.type==="choice"){
+    body = `<div class="bubbles">` + CIRC.map((c,i)=>{
+      const n=i+1, sel = mine[p.no]===n;
+      const showAns = res && res.status!=="correct" && p.answer===n;
+      return `<button class="bub${showAns?" answer-mark":""}" aria-pressed="${sel}"
+        data-no="${p.no}" data-pick="${n}" ${graded?"disabled":""}>${c}</button>`;
+    }).join("") + `</div>`;
+  }else if(p.type==="short"){
+    const multi = (p.answer||[]).length>1;
+    body = `<div class="short">
+      <input type="text" inputmode="text" data-no="${p.no}" value="${(mine[p.no]||"").replace(/"/g,"&quot;")}"
+        placeholder="${multi?"답 두 개를 쉼표로 (예: 19, -183)":"답 입력"}" ${graded?"disabled":""}>
+      ${res && res.status!=="correct" ? `<div class="correct-note">정답 ${p.answer.join(", ")}</div>`
+        : (multi && !graded ? `<div class="hint">답 ${p.answer.length}개</div>` : "")}
+    </div>`;
+  }else{
+    body = `<div class="blank"><span>채점 제외 · 직접 확인</span></div>`;
+  }
+
+  const penMark = (res && (res.status==="correct"||res.status==="wrong"||res.status==="blank"))
+    ? penSVG(res.status==="correct") : "";
+
+  return `<div class="row${marked?" marked":""}${graded?" graded":""}">
+      <div class="tick"></div>
+      <div class="no">${String(p.no).padStart(2,"0")}${penMark}</div>
+      ${body}
+    </div>`;
+}
+
+function bindRows(){
+  document.querySelectorAll(".bub").forEach(b=>{
+    b.addEventListener("click",()=>{
+      if(graded) return;
+      const no=+b.dataset.no, pick=+b.dataset.pick;
+      mine[no] = (mine[no]===pick) ? null : pick;
+      const wrapRow = b.closest(".row");
+      wrapRow.querySelectorAll(".bub").forEach(x=>x.setAttribute("aria-pressed", mine[no]===+x.dataset.pick));
+      wrapRow.classList.toggle("marked", mine[no]!=null);
+      updateProgress();
+    });
+  });
+  document.querySelectorAll(".short input").forEach(i=>{
+    i.addEventListener("input",()=>{
+      mine[+i.dataset.no]=i.value;
+      i.closest(".row").classList.toggle("marked", i.value.trim()!=="");
+      updateProgress();
+    });
+  });
+}
+
+function updateProgress(){
+  const items = KEY.problems.filter(p=>p.type!=="skip");
+  const done = items.filter(p=> p.type==="choice" ? mine[p.no]!=null : (mine[p.no]||"").trim()!=="").length;
+  document.getElementById("progText").textContent = `${done} / ${items.length} 표기함`;
+  document.getElementById("progFill").style.width = items.length? (done/items.length*100)+"%" : "0";
+  document.getElementById("gradeBtn").disabled = graded ? false : done===0;
+}
+
+/* ── 채점 ── */
+function grade(){
+  const byNo={}; let correct=0, wrong=0, blank=0, skipped=0;
+  KEY.problems.forEach(p=>{
+    if(p.type==="skip"){ byNo[p.no]={status:"skip"}; skipped++; return; }
+    const v = mine[p.no];
+    const empty = p.type==="choice" ? v==null : !String(v||"").trim();
+    if(empty){ byNo[p.no]={status:"blank"}; blank++; return; }
+    const ok = p.type==="choice" ? v===p.answer : shortMatch(v, p.answer||[]);
+    byNo[p.no]={status: ok?"correct":"wrong"};
+    ok ? correct++ : wrong++;
+  });
+  const total = correct+wrong+blank;
+  graded = {byNo, correct, wrong, blank, skipped, score: total? Math.round(correct/total*100):0};
+  render();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+function retryWrong(){
+  Object.entries(graded.byNo).forEach(([no,r])=>{ if(r.status!=="correct") delete mine[no]; });
+  graded=null; render(); window.scrollTo({top:0,behavior:"smooth"});
+}
+function resetAll(){ mine={}; graded=null; render(); window.scrollTo({top:0,behavior:"smooth"}); }
+
+document.getElementById("gradeBtn").addEventListener("click",()=>{ graded ? resetAll() : grade(); });
+
+/* ─────────────────────────────────────────────
+   선생님 모드
+   ───────────────────────────────────────────── */
+let draft = [], photos = [];
+
+async function openTeacher(){
+  const cfg = await loadCfg();
+  if(cfg.pin){
+    const p = prompt("선생님 잠금번호");
+    if(p===null) return;
+    if(p!==cfg.pin){ alert("번호가 달라요."); return; }
+  }
+  draft = KEY.problems.map(p=>({...p}));
+  photos = [];
+  renderTeacher(cfg);
+}
+document.getElementById("teacherBtn").addEventListener("click", openTeacher);
+
+function renderTeacher(cfg){
+  const el = document.createElement("div");
+  el.className="panel"; el.id="panel";
+  el.innerHTML = `<div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <h2>정답 등록</h2>
+      <button class="ghost" onclick="closeTeacher()">닫기</button>
+    </div>
+    <p class="note">정답지 사진을 올리면 문항 번호와 정답을 읽어서 채점표에 반영해요.
+      저장한 정답은 이 앱을 여는 학생 모두에게 보여요.</p>
+
+    <div class="field"><label>교재</label><input type="text" id="tBook" value="${(KEY.book||"").replace(/"/g,"&quot;")}"></div>
+    <div class="field"><label>소제목</label><input type="text" id="tSection" value="${(KEY.section||"").replace(/"/g,"&quot;")}"></div>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabPhoto" aria-selected="true" onclick="switchTab('photo')">사진으로</button>
+      <button role="tab" id="tabText" aria-selected="false" onclick="switchTab('text')">텍스트로</button>
+    </div>
+
+    <div id="paneStuff">
+      <div id="panePhoto">
+        <div class="drop" id="drop">
+          <b>정답지 사진 고르기</b>
+          <small>여러 장 한 번에 올릴 수 있어요 · JPG, PNG</small>
+          <input type="file" id="file" accept="image/*" multiple hidden>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+        <button class="primary" id="analyze" style="width:100%;margin-top:10px" disabled>사진에서 정답 읽기</button>
+      </div>
+
+      <div id="paneText" class="paste" hidden>
+        <textarea id="tText" placeholder="정답을 붙여넣으세요"></textarea>
+        <p class="ex">1. ③　2. 19　3. ①<br>4. 19, -183<br>5. y=2x+1　← 함수식은 자동으로 채점 제외<br><br>줄바꿈, 띄어쓰기, 표 복사 모두 괜찮아요.</p>
+        <button class="primary" id="analyzeText" style="width:100%;margin-top:10px">텍스트에서 정답 읽기</button>
+      </div>
+    </div>
+    <div id="status"></div>
+
+    <div class="divider"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <label style="font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--guide)">정답표</label>
+      <button class="ghost" style="padding:6px 10px;font-size:12px" onclick="addRow()">+ 문항 추가</button>
+    </div>
+    <div class="krow" style="font-family:var(--mono);font-size:10px;color:var(--mute)">
+      <span>번호</span><span>유형</span><span>정답</span><span></span></div>
+    <div id="klist"></div>
+
+    <div class="divider"></div>
+    <div class="field"><label>선생님 잠금번호 (비우면 잠금 없음)</label>
+      <input type="text" id="tPin" value="${cfg.pin||""}" inputmode="numeric" placeholder="예: 1234"></div>
+
+    <div class="sticky-save">
+      <button class="ghost" onclick="closeTeacher()">취소</button>
+      <button class="primary" onclick="saveTeacher()">학생들에게 저장</button>
+    </div>
+  </div>`;
+  document.body.appendChild(el);
+  drawKlist();
+
+  const fi = el.querySelector("#file");
+  el.querySelector("#drop").addEventListener("click",()=>fi.click());
+  fi.addEventListener("change", async ()=>{
+    photos = Array.from(fi.files||[]);
+    const t = el.querySelector("#thumbs"); t.innerHTML="";
+    photos.forEach(f=>{ const img=document.createElement("img"); img.src=URL.createObjectURL(f); t.appendChild(img); });
+    el.querySelector("#analyze").disabled = photos.length===0;
+  });
+  el.querySelector("#analyze").addEventListener("click", analyze);
+  el.querySelector("#analyzeText").addEventListener("click", analyzeText);
+}
+function switchTab(which){
+  const isPhoto = which==="photo";
+  document.getElementById("tabPhoto").setAttribute("aria-selected", isPhoto);
+  document.getElementById("tabText").setAttribute("aria-selected", !isPhoto);
+  document.getElementById("panePhoto").hidden = !isPhoto;
+  document.getElementById("paneText").hidden = isPhoto;
+}
+function closeTeacher(){ const p=document.getElementById("panel"); if(p) p.remove(); }
+
+function drawKlist(){
+  const list = document.getElementById("klist"); if(!list) return;
+  list.innerHTML = draft.map((p,i)=>`
+    <div class="krow">
+      <input type="text" value="${p.no}" onchange="editRow(${i},'no',this.value)">
+      <select onchange="editRow(${i},'type',this.value)">
+        <option value="choice"${p.type==="choice"?" selected":""}>객관식</option>
+        <option value="short"${p.type==="short"?" selected":""}>주관식</option>
+        <option value="skip"${p.type==="skip"?" selected":""}>채점 제외</option>
+      </select>
+      <input type="text" value="${p.type==="choice"?(p.answer||""):(p.answer||[]).join(", ")}"
+        placeholder="${p.type==="choice"?"1~5":p.type==="skip"?"비움":"예: 19, -183"}"
+        ${p.type==="skip"?"disabled":""} onchange="editRow(${i},'answer',this.value)">
+      <button class="del" onclick="delRow(${i})" aria-label="삭제">×</button>
+    </div>`).join("") || `<p class="note">아직 없어요. 사진을 읽거나 문항을 추가하세요.</p>`;
+}
+function editRow(i,f,v){
+  if(f==="no") draft[i].no = parseInt(v,10)||draft[i].no;
+  else if(f==="type"){ draft[i].type=v; draft[i].answer = v==="choice"?1:[]; }
+  else draft[i].answer = draft[i].type==="choice"
+      ? Math.min(5,Math.max(1,parseInt(v,10)||1))
+      : v.split(/[,\s]+/).map(s=>s.trim()).filter(Boolean);
+  drawKlist();
+}
+function addRow(){
+  const next = draft.length? Math.max(...draft.map(p=>p.no))+1 : 1;
+  draft.push({no:next,type:"choice",answer:1}); drawKlist();
+}
+function delRow(i){ draft.splice(i,1); drawKlist(); }
+
+function setStatus(kind,msg){
+  const s=document.getElementById("status"); if(!s) return;
+  s.className = "status "+kind; s.textContent = msg;
+}
+
+/* 사진 → JPEG base64 (용량/포맷 안전) */
+function toJpegBase64(file){
+  return new Promise((res,rej)=>{
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = ()=>{
+      const max=1600, r=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement("canvas");
+      c.width=Math.round(img.width*r); c.height=Math.round(img.height*r);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg",0.85).split(",")[1]);
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); rej(new Error("이미지를 열 수 없어요")); };
+    img.src = url;
+  });
+}
+
+const PROMPT = `이 이미지는 문제집의 정답지야. 보이는 모든 문항의 번호와 정답을 뽑아서 JSON 배열로만 답해.
+
+규칙:
+- 객관식(①②③④⑤ 중 하나): {"no":1,"type":"choice","answer":3}  // ③이면 3
+- 주관식(숫자, 분수, 간단한 값): {"no":2,"type":"short","answer":["19"]}
+- 한 문항의 답이 여러 개면 모두 담기: {"no":3,"type":"short","answer":["19","-183"]}
+- 정답이 함수식, 방정식, 그래프, 증명, 문장 서술처럼 학생이 그대로 입력하기 어려우면: {"no":4,"type":"skip","answer":[]}
+- 번호 오름차순. 이미지가 여러 장이면 전부 합쳐 하나의 배열로.
+- 설명이나 마크다운 없이 JSON 배열만 출력해.`;
+
+async function analyze(){
+  const btn=document.getElementById("analyze"); btn.disabled=true;
+  setStatus("work","사진에서 정답을 읽는 중…");
+  try{
+    const parts=[];
+    for(const f of photos){
+      const b64 = await toJpegBase64(f);
+      parts.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:b64}});
     }
+    parts.push({type:"text",text:PROMPT});
+    const r = await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,messages:[{role:"user",content:parts}]})
+    });
+    const data = await r.json();
+    const text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+    const clean = text.replace(/```json/gi,"").replace(/```/g,"").trim();
+    const start = clean.indexOf("["), end = clean.lastIndexOf("]");
+    applyParsed(JSON.parse(clean.slice(start, end+1)));
+  }catch(e){
+    setStatus("err","정답을 읽지 못했어요. 사진이 또렷한지 확인하고 다시 시도하거나, 아래에서 직접 입력하세요.");
+  }
+  btn.disabled=false;
+}
 
-    // 2. 인식된 문항 개수만큼 OMR 입력폼을 화면에 출력
-    function renderOMR() {
-      const container = document.getElementById('omrContainer');
-      container.innerHTML = "";
-
-      Object.keys(extractedAnswers).forEach(no => {
-        const item = extractedAnswers[no];
-        const placeholder = item.type === 'multiple' ? '객관식 (예: 3)' : '주관식 입력';
-        
-        container.innerHTML += `
-          <div class="omr-row">
-            <span><strong>${no}번</strong> (${item.type === 'multiple' ? '객관식' : '주관식'})</span>
-            <input type="text" id="ans-${no}" placeholder="${placeholder}">
-          </div>
-        `;
-      });
-
-      document.getElementById('omrSection').style.display = "block";
-      document.getElementById('resultSection').style.display = "none";
+/* ── 텍스트에서 정답 읽기 ── */
+const CIRC_MAP = {"①":1,"②":2,"③":3,"④":4,"⑤":5,"➀":1,"➁":2,"➂":3,"➃":4,"➄":5,
+                  "(1)":1,"(2)":2,"(3)":3,"(4)":4,"(5)":5};
+function looksLikeFormula(s){
+  return /[a-zA-Z]\s*[=(]|=|√|∫|∑|→|그래프|증명|풀이|참고|생략/.test(s) && !/^-?[\d.\/\s,+-]+$/.test(s);
+}
+function parseAnswerText(raw){
+  const out=[];
+  const lines = String(raw).replace(/\r/g,"").split("\n");
+  for(const line of lines){
+    // 한 줄에 여러 문항이 있을 수도 있으니 "번호." 단위로 쪼갠다
+    const chunks = line.split(/(?=(?:^|[\s\u3000|·,;])\d{1,3}\s*[.)．)]\s)/g);
+    for(const ch of chunks){
+      const m = ch.match(/(\d{1,3})\s*[.)．)]\s*(.+)$/);
+      if(!m) continue;
+      const no = parseInt(m[1],10);
+      let ans = m[2].trim().replace(/[\u3000|]+/g," ").replace(/[,\s]+$/,"");
+      if(!ans) continue;
+      const circ = ans.match(/^([①-⑤➀-➄]|\(\d\))/);
+      if(circ && CIRC_MAP[circ[1]]){ out.push({no,type:"choice",answer:CIRC_MAP[circ[1]]}); continue; }
+      if(looksLikeFormula(ans)){ out.push({no,type:"skip",answer:[]}); continue; }
+      const parts = ans.split(/[,，]|\s+또는\s+/).map(s=>s.trim()).filter(Boolean);
+      if(parts.length && parts.every(p=>/^[-−]?[\d.]+(\/[\d.]+)?$/.test(p) || /^[-−]?\d+$/.test(p)))
+        out.push({no,type:"short",answer:parts.map(p=>p.replace(/[−]/g,"-"))});
+      else if(parts.length>3 || looksLikeFormula(ans)) out.push({no,type:"skip",answer:[]});
+      else out.push({no,type:"short",answer:parts});
     }
+  }
+  const seen=new Map(); out.forEach(p=>seen.set(p.no,p));
+  return [...seen.values()].sort((a,b)=>a.no-b.no);
+}
 
-    // 3. 채점 실행 및 O/X 결과 표기 (실제 정답은 표시 안 됨)
-    function gradeAnswers() {
-      const resultContainer = document.getElementById('resultContainer');
-      resultContainer.innerHTML = "";
+function applyParsed(arr, source){
+  draft = arr.map(p=>({
+    no: parseInt(p.no,10),
+    type: ["choice","short","skip"].includes(p.type)?p.type:"short",
+    answer: p.type==="choice" ? parseInt(p.answer,10)
+           : Array.isArray(p.answer) ? p.answer.map(String) : (p.answer?[String(p.answer)]:[])
+  })).filter(p=>Number.isFinite(p.no)).sort((a,b)=>a.no-b.no);
+  drawKlist();
+  setStatus("ok", `${draft.length}문항을 읽었어요. 아래에서 확인하고 저장하세요.`);
+}
 
-      Object.keys(extractedAnswers).forEach(no => {
-        const inputElem = document.getElementById(`ans-${no}`);
-        const studentAns = inputElem ? inputElem.value.trim() : "";
-        const correctAns = extractedAnswers[no].answer;
+async function analyzeText(){
+  const raw = (document.getElementById("tText").value||"").trim();
+  if(!raw){ setStatus("err","정답을 먼저 붙여넣으세요."); return; }
+  const btn=document.getElementById("analyzeText"); btn.disabled=true;
+  const local = parseAnswerText(raw);
+  if(local.length){ applyParsed(local); btn.disabled=false; return; }
 
-        let statusHTML = "";
+  setStatus("work","형식이 달라서 자세히 읽는 중…");
+  try{
+    const r = await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,
+        messages:[{role:"user",content:[{type:"text",text:PROMPT.replace("이 이미지는","아래 텍스트는")+"\n\n---\n"+raw}]}]})
+    });
+    const data = await r.json();
+    const text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+    const clean = text.replace(/```json/gi,"").replace(/```/g,"").trim();
+    applyParsed(JSON.parse(clean.slice(clean.indexOf("["), clean.lastIndexOf("]")+1)));
+  }catch(e){
+    setStatus("err","정답을 읽지 못했어요. `1. ③` 처럼 번호와 답을 한 줄씩 적어주거나, 아래에서 직접 입력하세요.");
+  }
+  btn.disabled=false;
+}
 
-        if (studentAns === "") {
-          statusHTML = `<span class="badge unanswered">미응답</span>`;
-        } else if (studentAns === correctAns) {
-          statusHTML = `<span class="badge correct">O (정답)</span>`;
-        } else {
-          statusHTML = `<span class="badge incorrect">X (오답)</span>`;
-        }
+async function saveTeacher(){
+  const next = {
+    book: document.getElementById("tBook").value.trim() || "수학의 정석 확통",
+    section: document.getElementById("tSection").value.trim() || "1단원 연습문제",
+    updatedAt: new Date().toISOString(),
+    problems: draft.slice().sort((a,b)=>a.no-b.no)
+  };
+  try{
+    await saveKey(next);
+    await saveCfg({pin: (document.getElementById("tPin").value||"").trim()});
+    KEY = next; mine={}; graded=null;
+    closeTeacher(); render();
+  }catch(e){ setStatus("err","저장하지 못했어요. 잠시 뒤 다시 시도하세요."); }
+}
 
-        resultContainer.innerHTML += `
-          <div class="omr-row">
-            <span><strong>${no}번</strong></span>
-            ${statusHTML}
-          </div>
-        `;
-      });
-
-      document.getElementById('resultSection').style.display = "block";
-    }
-  </script>
-</body>
-</html>
+/* ── 시작 ── */
+(async function init(){
+  const stored = await loadKey();
+  KEY = stored || EMBEDDED_KEY;
+  if(!KEY.problems) KEY.problems=[];
+  render();
+})();
+</script>
