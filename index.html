@@ -398,9 +398,12 @@ function renderTeacher(cfg){
       <div id="panePhoto">
         <div class="drop" id="drop">
           <b>정답지 사진 고르기</b>
-          <small>여러 장 한 번에 올릴 수 있어요 · JPG, PNG</small>
-          <input type="file" id="file" accept="image/*" multiple hidden>
+          <small>여러 장 한 번에 올릴 수 있어요 · 앨범에서 선택</small>
+          <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/*" multiple hidden>
         </div>
+        <button class="ghost" id="camBtn" style="width:100%;margin-top:8px">카메라로 찍기</button>
+        <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+        <p class="ex" style="margin-top:8px">정답 부분이 화면을 가득 채우게, 그림자 없이 위에서 똑바로 찍으면 잘 읽어요. 한 장에 한 페이지씩이 가장 정확합니다.</p>
         <div class="thumbs" id="thumbs"></div>
         <button class="primary" id="analyze" style="width:100%;margin-top:10px" disabled>사진에서 정답 읽기</button>
       </div>
@@ -434,14 +437,18 @@ function renderTeacher(cfg){
   document.body.appendChild(el);
   drawKlist();
 
-  const fi = el.querySelector("#file");
-  el.querySelector("#drop").addEventListener("click",()=>fi.click());
-  fi.addEventListener("change", async ()=>{
-    photos = Array.from(fi.files||[]);
+  const fi = el.querySelector("#file"), cam = el.querySelector("#cam");
+  function addPhotos(list){
+    photos = photos.concat(Array.from(list||[]));
     const t = el.querySelector("#thumbs"); t.innerHTML="";
     photos.forEach(f=>{ const img=document.createElement("img"); img.src=URL.createObjectURL(f); t.appendChild(img); });
     el.querySelector("#analyze").disabled = photos.length===0;
-  });
+    if(photos.length) setStatus("work", `사진 ${photos.length}장 준비됨`);
+  }
+  el.querySelector("#drop").addEventListener("click",()=>{ photos=[]; fi.value=""; fi.click(); });
+  el.querySelector("#camBtn").addEventListener("click",()=>{ cam.value=""; cam.click(); });
+  fi.addEventListener("change", ()=>{ photos=[]; addPhotos(fi.files); });
+  cam.addEventListener("change", ()=>addPhotos(cam.files));
   el.querySelector("#analyze").addEventListener("click", analyze);
   el.querySelector("#analyzeText").addEventListener("click", analyzeText);
 }
@@ -489,19 +496,37 @@ function setStatus(kind,msg){
   s.className = "status "+kind; s.textContent = msg;
 }
 
-/* 사진 → JPEG base64 (용량/포맷 안전) */
+/* 사진 → JPEG base64 (기울기 보정 없이, 대비만 살짝 올려 글자를 또렷하게) */
 function toJpegBase64(file){
   return new Promise((res,rej)=>{
     const img = new Image(); const url = URL.createObjectURL(file);
     img.onload = ()=>{
-      const max=1600, r=Math.min(1,max/Math.max(img.width,img.height));
+      const max=1568, r=Math.min(1,max/Math.max(img.width,img.height));
       const c=document.createElement("canvas");
-      c.width=Math.round(img.width*r); c.height=Math.round(img.height*r);
-      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      c.width=Math.max(1,Math.round(img.width*r)); c.height=Math.max(1,Math.round(img.height*r));
+      const ctx=c.getContext("2d",{willReadFrequently:true});
+      ctx.drawImage(img,0,0,c.width,c.height);
+      try{
+        const d=ctx.getImageData(0,0,c.width,c.height), a=d.data;
+        // 밝기 히스토그램으로 종이(흰색)와 글자(검정) 기준점을 잡아 대비를 펴준다
+        const hist=new Array(256).fill(0);
+        for(let i=0;i<a.length;i+=4){ hist[(a[i]*.299+a[i+1]*.587+a[i+2]*.114)|0]++; }
+        const total=c.width*c.height; let acc=0,lo=0,hi=255;
+        for(let v=0;v<256;v++){ acc+=hist[v]; if(acc>total*0.05){ lo=v; break; } }
+        acc=0; for(let v=255;v>=0;v--){ acc+=hist[v]; if(acc>total*0.20){ hi=v; break; } }
+        const span=Math.max(30,hi-lo);
+        for(let i=0;i<a.length;i+=4){
+          let g=(a[i]*.299+a[i+1]*.587+a[i+2]*.114-lo)*255/span;
+          g=g<0?0:g>255?255:g;
+          a[i]=a[i+1]=a[i+2]=g;
+        }
+        ctx.putImageData(d,0,0);
+      }catch(e){ /* 보정 실패해도 원본 그대로 보낸다 */ }
       URL.revokeObjectURL(url);
-      res(c.toDataURL("image/jpeg",0.85).split(",")[1]);
+      res(c.toDataURL("image/jpeg",0.92).split(",")[1]);
     };
-    img.onerror = ()=>{ URL.revokeObjectURL(url); rej(new Error("이미지를 열 수 없어요")); };
+    img.onerror = ()=>{ URL.revokeObjectURL(url);
+      rej(new Error("HEIC")); };
     img.src = url;
   });
 }
@@ -514,29 +539,65 @@ const PROMPT = `이 이미지는 문제집의 정답지야. 보이는 모든 문
 - 한 문항의 답이 여러 개면 모두 담기: {"no":3,"type":"short","answer":["19","-183"]}
 - 정답이 함수식, 방정식, 그래프, 증명, 문장 서술처럼 학생이 그대로 입력하기 어려우면: {"no":4,"type":"skip","answer":[]}
 - 번호 오름차순. 이미지가 여러 장이면 전부 합쳐 하나의 배열로.
+- 사진이 흐리거나 기울어져 있어도 읽을 수 있는 문항은 모두 담고, 도저히 못 읽는 문항만 빼.
 - 설명이나 마크다운 없이 JSON 배열만 출력해.`;
+
+/* 잘리거나 군더더기가 붙은 응답에서도 온전한 항목만 건져낸다 */
+function salvageJSON(text){
+  const clean = text.replace(/```json/gi,"").replace(/```/g,"").trim();
+  const s = clean.indexOf("["), e = clean.lastIndexOf("]");
+  if(s>=0 && e>s){ try{ return JSON.parse(clean.slice(s,e+1)); }catch(err){} }
+  const items=[]; const re=/\{[^{}]*\}/g; let m;
+  while((m=re.exec(clean))){ try{ items.push(JSON.parse(m[0])); }catch(err){} }
+  return items;
+}
+
+async function readOnePage(b64){
+  const r = await fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,
+      messages:[{role:"user",content:[
+        {type:"image",source:{type:"base64",media_type:"image/jpeg",data:b64}},
+        {type:"text",text:PROMPT}]}]})
+  });
+  if(!r.ok){
+    let detail=""; try{ const j=await r.json(); detail=(j.error&&j.error.message)||""; }catch(e){}
+    const err=new Error(detail||("HTTP "+r.status)); err.kind="api"; throw err;
+  }
+  const data = await r.json();
+  const text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+  return salvageJSON(text);
+}
 
 async function analyze(){
   const btn=document.getElementById("analyze"); btn.disabled=true;
-  setStatus("work","사진에서 정답을 읽는 중…");
-  try{
-    const parts=[];
-    for(const f of photos){
-      const b64 = await toJpegBase64(f);
-      parts.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:b64}});
+  const merged=new Map(); let failed=0, apiMsg="", heic=false;
+
+  for(let i=0;i<photos.length;i++){
+    setStatus("work", `${i+1}/${photos.length}장째 읽는 중…`);
+    let b64;
+    try{ b64 = await toJpegBase64(photos[i]); }
+    catch(e){ heic=true; failed++; continue; }
+
+    let items=[];
+    for(let attempt=0; attempt<2 && !items.length; attempt++){
+      try{ items = await readOnePage(b64); }
+      catch(e){ if(e.kind==="api") apiMsg=e.message; if(attempt===1) failed++; }
     }
-    parts.push({type:"text",text:PROMPT});
-    const r = await fetch("https://api.anthropic.com/v1/messages",{
-      method:"POST",headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,messages:[{role:"user",content:parts}]})
-    });
-    const data = await r.json();
-    const text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
-    const clean = text.replace(/```json/gi,"").replace(/```/g,"").trim();
-    const start = clean.indexOf("["), end = clean.lastIndexOf("]");
-    applyParsed(JSON.parse(clean.slice(start, end+1)));
-  }catch(e){
-    setStatus("err","정답을 읽지 못했어요. 사진이 또렷한지 확인하고 다시 시도하거나, 아래에서 직접 입력하세요.");
+    if(!items.length && !apiMsg) failed++;
+    items.forEach(p=>{ if(p && p.no!=null) merged.set(parseInt(p.no,10), p); });
+  }
+
+  const arr=[...merged.values()].sort((a,b)=>a.no-b.no);
+  if(arr.length){
+    applyParsed(arr);
+    if(failed) setStatus("ok", `${arr.length}문항을 읽었어요. 사진 ${failed}장은 읽지 못했으니 빠진 번호가 없는지 확인하세요.`);
+  }else if(heic){
+    setStatus("err","이 사진 형식(HEIC)은 브라우저가 열지 못해요. 아이폰이면 설정 › 카메라 › 포맷을 ‘높은 호환성’으로 바꾸거나, 사진을 한 번 편집해 저장한 뒤 다시 올려주세요.");
+  }else if(apiMsg){
+    setStatus("err","정답 읽기 요청이 실패했어요 ("+apiMsg+"). 잠시 뒤 다시 시도하거나 텍스트 탭을 이용하세요.");
+  }else{
+    setStatus("err","정답을 찾지 못했어요. 정답 부분이 화면을 가득 채우도록 가까이서, 그림자 없이 위에서 똑바로 찍어 다시 올려보세요. 한 장에 한 페이지씩이 가장 잘 읽힙니다.");
   }
   btn.disabled=false;
 }
